@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Concept Draw Web</title>
+<style>
+  body { margin: 0; font-family: Arial; }
+  canvas { border: 1px solid #ccc; display: block; margin: auto; background: #fff; }
+  #toolbar { text-align: center; margin: 10px; }
+  button, input { margin: 5px; }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <input type="color" id="colorPicker" value="#000000">
+  <input type="number" id="lineWidth" value="2" min="1" max="10">
+  <button id="drawLineBtn">Çizgi</button>
+  <button id="addTextBtn">Yazı Ekle</button>
+  <input type="text" id="textInput" placeholder="Yazı girin">
+  <input type="file" id="imageInput">
+  <button id="exportPdfBtn">PDF İndir</button>
+</div>
+
+<canvas id="drawCanvas" width="800" height="600"></canvas>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+const canvas = document.getElementById('drawCanvas');
+const ctx = canvas.getContext('2d');
+
+let drawing = false;
+let startX = 0, startY = 0;
+let currentTool = 'line';
+let color = document.getElementById('colorPicker').value;
+let lineWidth = parseInt(document.getElementById('lineWidth').value);
+const layers = [];
+
+document.getElementById('colorPicker').addEventListener('input', e => color = e.target.value);
+document.getElementById('lineWidth').addEventListener('input', e => lineWidth = parseInt(e.target.value));
+
+document.getElementById('drawLineBtn').addEventListener('click', () => currentTool = 'line');
+document.getElementById('addTextBtn').addEventListener('click', () => currentTool = 'text');
+
+document.getElementById('imageInput').addEventListener('change', e => {
+  const file = e.target.files[0];
+  const reader = new FileReader();
+  reader.onload = event => {
+    const img = new Image();
+    img.onload = () => {
+      layers.push({ type: 'image', img: img, x: 100, y: 100, opacity: 255 });
+      redraw();
+    };
+    img.src = event.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+canvas.addEventListener('mousedown', e => {
+  drawing = true;
+  startX = e.offsetX;
+  startY = e.offsetY;
+});
+
+canvas.addEventListener('mouseup', e => {
+  if (!drawing) return;
+  drawing = false;
+  const endX = e.offsetX;
+  const endY = e.offsetY;
+
+  if (currentTool === 'line') {
+    layers.push({ type: 'line', startX, startY, endX, endY, color, lineWidth });
+  } else if (currentTool === 'text') {
+    const text = document.getElementById('textInput').value;
+    layers.push({ type: 'text', text, x: endX, y: endY, color, fontSize: 20 });
+  }
+  redraw();
+});
+
+function redraw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (const layer of layers) {
+    if (layer.type === 'line') {
+      ctx.strokeStyle = layer.color;
+      ctx.lineWidth = layer.lineWidth;
+      ctx.beginPath();
+      ctx.moveTo(layer.startX, layer.startY);
+      ctx.lineTo(layer.endX, layer.endY);
+      ctx.stroke();
+      const midX = (layer.startX + layer.endX) / 2;
+      const midY = (layer.startY + layer.endY) / 2;
+      const distanceCm = calculateDistanceCm(layer.startX, layer.startY, layer.endX, layer.endY);
+      ctx.fillStyle = 'red';
+      ctx.font = '16px Arial';
+      ctx.fillText(formatDistance(distanceCm), midX + 5, midY - 5);
+    } else if (layer.type === 'text') {
+      ctx.fillStyle = layer.color;
+      ctx.font = `${layer.fontSize}px Arial`;
+      ctx.fillText(layer.text, layer.x, layer.y);
+    } else if (layer.type === 'image') {
+      ctx.globalAlpha = layer.opacity / 255;
+      ctx.drawImage(layer.img, layer.x, layer.y);
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
+function calculateDistanceCm(x1, y1, x2, y2) {
+  const pxDistance = Math.hypot(x2 - x1, y2 - y1);
+  const dpi = 96;
+  const inch = pxDistance / dpi;
+  return inch * 2.54;
+}
+
+function formatDistance(cm) {
+  return cm < 100 ? cm.toFixed(1) + ' cm' : (cm/100).toFixed(2) + ' m';
+}
+
+document.getElementById('exportPdfBtn').addEventListener('click', () => {
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF('landscape', 'pt', [canvas.width, canvas.height]);
+  pdf.html(canvas).then(() => { pdf.save('ConceptDraw.pdf'); });
+});
+</script>
+
+</body>
+</html>
